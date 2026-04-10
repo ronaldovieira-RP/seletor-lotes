@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Seletor de Lotes — Cessão FIDC</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --surface2: #f1f0ec;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --text: #1a1a18; --text2: #5f5e5a;
+    --green: #1D9E75; --green-dark: #0F6E56; --green-bg: rgba(29,158,117,0.09);
+    --amber: #BA7517; --amber-bg: rgba(186,117,23,0.09);
+    --red: #E24B4A; --red-bg: rgba(226,75,74,0.09);
+    --radius: 10px; --radius-sm: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#1c1c1a; --surface:#252523; --surface2:#2e2e2b;
+      --border:rgba(255,255,255,0.10); --border2:rgba(255,255,255,0.20);
+      --text:#e8e6df; --text2:#8a8880;
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+
+  header { background: var(--surface); border-bottom: 0.5px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 15px; font-weight: 500; }
+  .file-info { font-size: 12px; color: var(--text2); }
+  .upload-again { margin-left: auto; font-size: 12px; padding: 5px 12px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface2); color: var(--text); cursor: pointer; display: none; }
+  .upload-again:hover { background: var(--green); color: #fff; border-color: var(--green-dark); }
+
+  #drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; margin: 60px auto; max-width: 500px; padding: 52px 32px; border: 1.5px dashed var(--border2); border-radius: var(--radius); background: var(--surface); text-align: center; cursor: pointer; transition: border-color .2s, background .2s; }
+  #drop-zone:hover, #drop-zone.dragover { border-color: var(--green); background: var(--green-bg); }
+  .dz-icon { font-size: 40px; }
+  .dz-title { font-size: 15px; font-weight: 500; }
+  .dz-sub { font-size: 12px; color: var(--text2); line-height: 1.6; }
+  .dz-btn { font-size: 12px; padding: 8px 20px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface2); color: var(--text); cursor: pointer; }
+  .dz-btn:hover { background: var(--green); color: #fff; border-color: var(--green-dark); }
+
+  #loading { display: none; text-align: center; padding: 64px; }
+  .spinner { width: 24px; height: 24px; border: 2px solid var(--border2); border-top-color: var(--green); border-radius: 50%; animation: spin .7s linear infinite; margin: 0 auto 14px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { font-size: 13px; color: var(--text2); }
+
+  #app { display: none; }
+  .main { padding: 16px 24px; max-width: 100%; margin: 0 auto; }
+  .section-title { font-size: 11px; font-weight: 500; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; }
+
+  .targets { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .tg-label { font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+  .targets input { width: 100%; font-size: 13px; padding: 6px 8px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+  .targets input:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+  .metric { background: var(--surface2); border-radius: var(--radius-sm); padding: 12px 14px; }
+  .metric-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .metric-value { font-size: 17px; font-weight: 500; }
+  .metric-value.ok   { color: var(--green); }
+  .metric-value.warn { color: var(--amber); }
+  .metric-value.over { color: var(--red); }
+  .pbar { height: 5px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; }
+  .pfill { height: 100%; border-radius: 3px; background: var(--green); transition: width .3s; }
+  .pfill.warn { background: var(--amber); }
+  .pfill.over { background: var(--red); }
+
+  .ctrls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 10px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .cg { display: flex; flex-direction: column; gap: 3px; }
+  .cg label { font-size: 11px; color: var(--text2); }
+  .cg select, .cg input { font-size: 12px; padding: 5px 8px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+
+  .algos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .algo-btn { font-size: 12px; padding: 5px 12px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text2); cursor: pointer; }
+  .algo-btn:hover { background: var(--surface2); }
+  .algo-btn.active { border-color: var(--green); color: var(--green-dark); background: var(--green-bg); font-weight: 500; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .btn { font-size: 12px; padding: 6px 14px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; }
+  .btn:hover { background: var(--surface2); }
+  .btn.primary { background: var(--green); color: #fff; border-color: var(--green-dark); }
+  .btn.primary:hover { background: var(--green-dark); }
+  .btn.danger { color: var(--red); border-color: var(--red); }
+  .btn.danger:hover { background: var(--red-bg); }
+
+  .tbl-wrap { border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; max-height: 540px; overflow-y: auto; overflow-x: auto; background: var(--surface); }
+  table { width: max-content; min-width: 100%; border-collapse: collapse; }
+  thead th { background: var(--surface2); padding: 8px 10px; text-align: left; font-size: 11px; font-weight: 500; color: var(--text2); border-bottom: 0.5px solid var(--border); position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+  thead th.num { text-align: right; }
+  tbody tr { border-bottom: 0.5px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody tr.sel { background: var(--green-bg); }
+  tbody tr.sel:hover { background: rgba(29,158,117,0.14); }
+  td { padding: 7px 10px; color: var(--text); white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: "SF Mono", "Consolas", monospace; font-size: 12px; }
+
+  .statusbar { display: flex; gap: 16px; font-size: 11px; color: var(--text2); margin-top: 8px; padding: 6px 0; flex-wrap: wrap; }
+  .statusbar span b { color: var(--text); font-weight: 500; }
+
+  .badge-venc { display: inline-block; padding: 1px 6px; border-radius: 9px; font-size: 10px; }
+  .badge-venc.near { background: var(--red-bg);   color: var(--red);        }
+  .badge-venc.mid  { background: var(--amber-bg); color: var(--amber);      }
+  .badge-venc.far  { background: var(--green-bg); color: var(--green-dark); }
+
+  .metric-pct { font-size: 11px; margin-top: 5px; font-weight: 500; }
+  .metric-pct.ok   { color: var(--green); }
+  .metric-pct.warn { color: var(--amber); }
+  .metric-pct.over { color: var(--red); }
+  .metric-delta { font-size: 11px; font-weight: 400; opacity: 0.85; }
+  .warn-box { background: var(--amber-bg); border: 0.5px solid var(--amber); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 11px; color: var(--amber); margin-bottom: 10px; display: none; line-height: 1.6; }
+  #file-input { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Seletor de Lotes — Cessão FIDC</h1>
+    <div class="file-info" id="file-info">Nenhum estoque carregado</div>
+  </div>
+  <label class="upload-again" id="upload-again" for="file-input">Importar novo estoque (.xlsm)</label>
+  <input type="file" id="file-input" accept=".xlsm,.xlsx,.xls" onchange="handleFile(event)" />
+</header>
+
+<div id="drop-zone"
+  ondragover="event.preventDefault(); this.classList.add('dragover')"
+  ondragleave="this.classList.remove('dragover')"
+  ondrop="handleDrop(event)">
+  <div class="dz-icon">📂</div>
+  <div class="dz-title">Importe o arquivo de estoque</div>
+  <div class="dz-sub">Arraste o arquivo <strong>.xlsm</strong> aqui<br>ou clique no botão para selecionar</div>
+  <label class="dz-btn" for="file-input">Selecionar arquivo .xlsm</label>
+</div>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Lendo arquivo e processando lotes...</p>
+</div>
+
+<div id="app">
+<div class="main">
+
+  <p class="section-title">Metas da cessão</p>
+  <div class="targets">
+    <div><div class="tg-label">Meta Receita Antecipação FIDC (R$)</div><input type="text" id="tgt-receita" oninput="updateMetrics()" /></div>
+    <div><div class="tg-label">Meta Juros Liquidação FIDC (R$)</div><input type="text" id="tgt-juros" oninput="updateMetrics()" /></div>
+    <div><div class="tg-label">Valor Antecipação (Curva) alvo (R$)</div><input type="text" id="tgt-curva" oninput="updateMetrics()" /></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><div class="tg-label">Tolerância máxima (%)</div><input type="number" id="tol-pct" value="2" min="0" max="20" step="0.5" oninput="updateMetrics()" /></div>
+      <div><div class="tg-label">Urgência — prioridade (dias)</div><input type="number" id="min-dias" value="7" min="0" max="90" step="1" oninput="updateMetrics()" title="Lotes com vencimento até este prazo recebem prioridade máxima na otimização" /></div>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><div class="metric-label">Lotes selecionados</div><div class="metric-value" id="cnt-sel">—</div><div style="font-size:10px;color:var(--text2);margin-top:4px" id="cnt-excl"></div></div>
+    <div class="metric"><div class="metric-label">Vlr Antecipação (Curva)</div><div class="metric-value" id="sum-curva">—</div><div class="pbar"><div class="pfill" id="pb-curva" style="width:0%"></div></div><div class="metric-pct" id="pct-curva"></div></div>
+    <div class="metric"><div class="metric-label">Receita Antecipação FIDC</div><div class="metric-value" id="sum-receita">—</div><div class="pbar"><div class="pfill" id="pb-receita" style="width:0%"></div></div><div class="metric-pct" id="pct-receita"></div></div>
+    <div class="metric"><div class="metric-label">Juros Liquidação FIDC</div><div class="metric-value" id="sum-juros">—</div><div class="pbar"><div class="pfill" id="pb-juros" style="width:0%"></div></div><div class="metric-pct" id="pct-juros"></div></div>
+  </div>
+
+  <div class="ctrls">
+    <div class="cg"><label>Adquirente</label><select id="flt-adq" onchange="renderTable()"><option value="">Todos</option></select></div>
+    <div class="cg"><label>Vencimento até</label><input type="date" id="flt-venc" onchange="renderTable()" /></div>
+    <div class="cg"><label>Ordenar por</label>
+      <select id="sort-by" onchange="renderTable()">
+        <option value="venc-asc">Vencimento ↑ (mais urgentes)</option>
+        <option value="juros-desc">Juros liquidação ↓</option>
+        <option value="receita-desc">Receita Antecipação ↓</option>
+        <option value="efic-desc">Eficiência juros/curva ↓</option>
+      </select>
+    </div>
+    <div class="cg" style="margin-left:auto"><label>Buscar lote</label><input type="text" id="flt-lote" placeholder="Nº do lote..." oninput="renderTable()" /></div>
+  </div>
+
+  <p class="section-title">Estratégia de otimização automática</p>
+  <div class="algos" id="algos-row">
+    <button class="algo-btn active" data-algo="smart"      title="Pondera Juros + Receita + Curva com os pesos definidos abaixo">⚡ Inteligente (recomendado)</button>
+    <button class="algo-btn"        data-algo="urgencia"   title="Prioriza lotes com vencimento mais próximo">Urgência</button>
+    <button class="algo-btn"        data-algo="juros"      title="Seleciona os maiores Juros Liquidação FIDC absolutos">Maximizar juros</button>
+    <button class="algo-btn"        data-algo="eficiencia" title="Melhor ratio juros / valor antecipação">Eficiência (juros/curva)</button>
+    <button class="algo-btn"        data-algo="equilibrio" title="Combina urgência e rentabilidade">Equilibrado</button>
+  </div>
+
+  <div id="priority-weights" style="background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
+    <span style="font-size:11px;color:var(--text2);font-weight:500;text-transform:uppercase;letter-spacing:.05em;">Prioridade (pesos)</span>
+    <div class="cg"><label>Juros</label><input type="range" id="w-juros"   min="0" max="10" value="5" step="1" oninput="document.getElementById('wj-val').textContent=this.value" style="width:90px"><span id="wj-val" style="font-size:12px;margin-left:4px;color:var(--text)">5</span></div>
+    <div class="cg"><label>Receita</label><input type="range" id="w-receita" min="0" max="10" value="5" step="1" oninput="document.getElementById('wr-val').textContent=this.value" style="width:90px"><span id="wr-val" style="font-size:12px;margin-left:4px;color:var(--text)">5</span></div>
+    <div class="cg"><label>Curva</label><input type="range" id="w-curva"   min="0" max="10" value="5" step="1" oninput="document.getElementById('wc-val').textContent=this.value" style="width:90px"><span id="wc-val" style="font-size:12px;margin-left:4px;color:var(--text)">5</span></div>
+    <div style="font-size:11px;color:var(--text2);max-width:280px;line-height:1.5;">Quando as metas conflitam, o algoritmo prioriza os objetivos com maior peso.</div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" onclick="runAuto()">Otimizar seleção automática</button>
+    <button class="btn" onclick="resetOriginal()">Restaurar seleção original</button>
+    <button class="btn danger" onclick="clearAll()">Limpar tudo</button>
+    <button class="btn" onclick="exportXLSX('sel')">Exportar selecionados (.xlsx)</button>
+    <button class="btn" onclick="exportXLSX('tela')">Exportar tela completa (.xlsx)</button>
+  </div>
+
+  <div class="warn-box" id="warn-box"></div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px"></th>
+          <th>Lote</th>
+          <th>Data Criação</th>
+          <th>Data Referência</th>
+          <th>Data Vencimento</th>
+          <th>Adquirente</th>
+          <th class="num">Valor Cedido</th>
+          <th class="num">Valor no Vencimento</th>
+          <th class="num">Vlr Antecipação (Curva)</th>
+          <th class="num">Vlr Presente Estoque</th>
+          <th class="num">Juros Liquidação FIDC</th>
+          <th class="num">Vlr Venc/1MM</th>
+          <th class="num">Receita Antecipação FIDC</th>
+          <th class="num">$ RECEIV. PRE-PAID</th>
+          <th class="num">Financing (SAP)</th>
+          <th class="num">$ DISCOUNT PRE-PAID</th>
+          <th class="num">Efic. %</th>
+          <th>Urgência</th>
+          <th>Selected</th>
+        </tr>
+      </thead>
+      <tbody id="tbl-body"></tbody>
+    </table>
+  </div>
+
+  <div class="statusbar">
+    <span>Total no estoque: <b id="st-total">—</b></span>
+    <span>Exibindo: <b id="st-showing">—</b></span>
+    <span>Selecionados: <b id="st-sel">—</b></span>
+    <span id="st-alert" style="color:var(--red)"></span>
+  </div>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+let data = [];
+let algo = 'smart';
+const TODAY = new Date();
+
+/* ── Formatação com centavos, padrão pt-BR ── */
+const fmtR = v => (v == null || isNaN(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtM = v => (v == null || isNaN(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+const fmtMetric = v => 'R$ ' + fmtR(v);
+
+const efic = d => d.valorAntecipacao > 0 ? (d.jurosLiquidacao / d.valorAntecipacao * 100) : 0;
+const diasVenc = d => (new Date(d.dataVencimento) - TODAY) / 86400000;
+const getMinDias = () => parseFloat(document.getElementById('min-dias').value) || 0;
+
+function parseTarget(id) {
+  return parseFloat(document.getElementById(id).value.replace(/\./g,'').replace(',','.')) || 0;
+}
+function fmtBRL(v) {
+  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function urgBadge(d) {
+  const dias = Math.round(diasVenc(d));
+  if (dias <= 20) return `<span class="badge-venc near">${dias}d</span>`;
+  if (dias <= 60) return `<span class="badge-venc mid">${dias}d</span>`;
+  return `<span class="badge-venc far">${dias}d</span>`;
+}
+function excelDate(serial) {
+  if (!serial || isNaN(Number(serial))) return '';
+  const d = new Date(Math.round((Number(serial) - 25569) * 86400000));
+  return d.toISOString().slice(0, 10);
+}
+
+/* ── Drag & drop / input ── */
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('dragover');
+  const f = e.dataTransfer.files[0];
+  if (f) processFile(f);
+}
+function handleFile(e) {
+  const f = e.target.files[0];
+  if (f) processFile(f);
+  e.target.value = '';
+}
+
+/* ── Leitura do .xlsm via SheetJS ── */
+function processFile(file) {
+  document.getElementById('drop-zone').style.display = 'none';
+  document.getElementById('loading').style.display   = 'block';
+  document.getElementById('app').style.display       = 'none';
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: false });
+
+      const shName = wb.SheetNames.find(n => n.includes('estoque') || n.includes('2º'));
+      if (!shName) throw new Error('Aba "2º estoque disponível" não encontrada.');
+      const ws = wb.Sheets[shName];
+
+      const allRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+
+      /* metas do cabeçalho — índices 0-based (linha Excel = índice+1, coluna H = índice 7)
+         H7  (allRows[6][7])  = Meta Juros Liquidação FIDC
+         H8  (allRows[7][7])  = Meta Receita Antecipação FIDC
+         H9  (allRows[8][7])  = Meta Antecipação (Curva)  — valor negativo no arquivo, usar Math.abs */
+      const mJuros   = allRows[6] && allRows[6][7] != null ? Math.abs(Number(allRows[6][7])) : 0;
+      const mReceita = allRows[7] && allRows[7][7] != null ? Math.abs(Number(allRows[7][7])) : 0;
+      const mCurva   = allRows[8] && allRows[8][7] != null ? Math.abs(Number(allRows[8][7])) : 0;
+
+      /* Mapeamento de colunas — detecta cada coluna pelo NOME no cabeçalho da linha 12.
+         Funciona com qualquer layout, antigo ou novo.                          */
+      const header12 = allRows[11] || [];
+
+      function findCol(keywords) {
+        for (let c = 0; c < header12.length; c++) {
+          const h = String(header12[c] || '').toLowerCase().trim();
+          if (keywords.some(kw => h.includes(kw))) return c;
+        }
+        return -1;
+      }
+
+      // Colunas críticas detectadas por nome
+      const COL_CURVA     = findCol(['antecipação (curva)', 'antecipacao (curva)', 'valor antecipação', 'valor antecipacao']);
+      const COL_JUROS     = findCol(['juros liquid']);
+      const COL_RECEITA   = findCol(['receita antecip']);
+      const COL_SEL       = findCol(['selected']);
+      const COL_VENC1MM   = findCol(['vencimento/1mm', 'venc/1mm', 'vencimento/1m']);
+      const COL_DISCOUNT  = findCol(['discount pre-paid', '$ discount']);
+      const COL_RECEIV    = findCol(['receiv. pre-paid', '$ receiv']);
+      const COL_FINANCING = findCol(['financing', 'sap']);
+
+      // Se curva não detectada por nome, usar col H (idx 7) como fallback fixo
+      const COL_CURVA_FINAL = COL_CURVA >= 0 ? COL_CURVA : 7;
+
+      console.log('🗂 Colunas detectadas (0-based):', {
+        Curva: COL_CURVA_FINAL, Juros: COL_JUROS, Receita: COL_RECEITA,
+        Selected: COL_SEL, Venc1MM: COL_VENC1MM
+      });
+      console.log('🗂 Cabeçalho linha 12:', header12.slice(0, 16));
+
+      const records = [];
+      for (let i = 12; i < allRows.length; i++) {
+        const r = allRows[i];
+        if (!r || !r[0] || isNaN(Number(r[0]))) continue;
+
+        const selRaw = COL_SEL >= 0 ? r[COL_SEL] : null;
+        const sel = (String(selRaw).trim().toUpperCase() === 'TRUE' || selRaw === true || selRaw === 1);
+
+        records.push({
+          lote:               Number(r[0]),
+          dataCriacao:        excelDate(r[1]),
+          dataReferencia:     excelDate(r[2]),
+          dataVencimento:     excelDate(r[3]),
+          adquirente:         String(r[4] || '').trim(),
+          valorCedido:        r[5]  != null ? Number(r[5])  : null,
+          valorVencimento:    r[6]  != null ? Number(r[6])  : null,
+          valorAntecipacao:   r[COL_CURVA_FINAL] != null ? Number(r[COL_CURVA_FINAL]) : null,
+          valorPresente:      r[8]  != null ? Number(r[8])  : null,
+          jurosLiquidacao:    COL_JUROS    >= 0 && r[COL_JUROS]    != null ? Number(r[COL_JUROS])    : null,
+          receitaAntecipacao: COL_RECEITA  >= 0 && r[COL_RECEITA]  != null ? Number(r[COL_RECEITA])  : null,
+          valorVenc1MM:       COL_VENC1MM  >= 0 && r[COL_VENC1MM]  != null ? Number(r[COL_VENC1MM])  : null,
+          receiviPrePaid:     COL_RECEIV   >= 0 && r[COL_RECEIV]   != null ? Number(r[COL_RECEIV])   : null,
+          discountPrePaid:    COL_DISCOUNT >= 0 && r[COL_DISCOUNT] != null ? Number(r[COL_DISCOUNT]) : null,
+          financingSap:       COL_FINANCING>= 0 && r[COL_FINANCING]!= null ? Number(r[COL_FINANCING]): null,
+          sel,
+          selectedOriginal: sel,
+        });
+      }
+
+      if (records.length === 0) throw new Error('Nenhum lote encontrado. Verifique o arquivo.');
+
+      // Exibir diagnóstico de colunas detectadas — usa primeiro lote com curva > 0
+      const r0 = records.find(r => (r.valorAntecipacao || 0) > 1000) || records[0];
+      const diagLines = [
+        `📋 <b>${records.length} lotes</b> importados`,
+        `Curva[${COL_CURVA_FINAL}] → <b>${r0?.valorAntecipacao?.toLocaleString('pt-BR',{maximumFractionDigits:0}) ?? '—'}</b>`,
+        `Juros[${COL_JUROS}] → <b>${r0?.jurosLiquidacao?.toLocaleString('pt-BR',{maximumFractionDigits:0}) ?? '—'}</b>`,
+        `Receita[${COL_RECEITA}] → <b>${r0?.receitaAntecipacao?.toLocaleString('pt-BR',{maximumFractionDigits:0}) ?? '—'}</b>`,
+        `(lote ${r0?.lote})`,
+      ];
+      const diagEl = document.getElementById('diag-cols');
+      if (diagEl) { diagEl.innerHTML = diagLines.join(' &nbsp;|&nbsp; '); diagEl.style.display = 'block'; }
+
+      if (mJuros)   document.getElementById('tgt-juros').value   = fmtBRL(mJuros);
+      if (mReceita) document.getElementById('tgt-receita').value = fmtBRL(mReceita);
+      if (mCurva)   document.getElementById('tgt-curva').value   = fmtBRL(mCurva);
+
+      initData(records, file.name);
+
+    } catch(err) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('drop-zone').style.display = 'flex';
+      alert('Erro ao ler o arquivo:\n' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ── Inicializar ── */
+function initData(records, filename) {
+  data = records;
+
+  const adqs = [...new Set(data.map(d => d.adquirente))].filter(Boolean).sort();
+  const flt = document.getElementById('flt-adq');
+  flt.innerHTML = '<option value="">Todos</option>';
+  adqs.forEach(a => { const o = document.createElement('option'); o.value = a; o.textContent = a; flt.appendChild(o); });
+
+  document.getElementById('file-info').textContent = filename + ' — ' + data.length + ' lotes';
+  document.getElementById('upload-again').style.display = '';
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display     = 'block';
+
+  renderTable();
+}
+
+/* ── Filtros ── */
+function getFiltered() {
+  const adq  = document.getElementById('flt-adq').value;
+  const vMax = document.getElementById('flt-venc').value;
+  const lote = document.getElementById('flt-lote').value.trim();
+  const sort = document.getElementById('sort-by').value;
+
+  let f = data.filter(d => {
+    if (adq  && d.adquirente !== adq) return false;
+    if (vMax && d.dataVencimento > vMax) return false;
+    if (lote && !String(d.lote).includes(lote)) return false;
+    return true;
+  });
+
+  if      (sort === 'venc-asc')    f.sort((a,b) => a.dataVencimento.localeCompare(b.dataVencimento));
+  else if (sort === 'juros-desc')  f.sort((a,b) => (b.jurosLiquidacao||0) - (a.jurosLiquidacao||0));
+  else if (sort === 'receita-desc')f.sort((a,b) => (b.receitaAntecipacao||0) - (a.receitaAntecipacao||0));
+  else if (sort === 'efic-desc')   f.sort((a,b) => efic(b) - efic(a));
+  return f;
+}
+
+/* ── Métricas ── */
+function updateMetrics() {
+  const sel  = data.filter(d => d.sel);
+  const tgtR = parseTarget('tgt-receita');
+  const tgtJ = parseTarget('tgt-juros');
+  const tgtC = parseTarget('tgt-curva');
+  const tol  = parseFloat(document.getElementById('tol-pct').value) || 2;
+
+  const sumC = sel.reduce((s,d) => s + (d.valorAntecipacao   || 0), 0);
+  const sumR = sel.reduce((s,d) => s + (d.receitaAntecipacao || 0), 0);
+  const sumJ = sel.reduce((s,d) => s + (d.jurosLiquidacao    || 0), 0);
+
+  document.getElementById('cnt-sel').textContent    = sel.length;
+  document.getElementById('sum-curva').textContent   = fmtMetric(sumC);
+  document.getElementById('sum-receita').textContent = fmtMetric(sumR);
+  document.getElementById('sum-juros').textContent   = fmtMetric(sumJ);
+  document.getElementById('st-sel').textContent      = sel.length;
+
+  function applyPb(val, tgt, pbId, valId, pctId) {
+    const pctEl = document.getElementById(pctId);
+    if (!tgt) { if (pctEl) pctEl.innerHTML = ''; return; }
+    const hi   = tgt * (1 + tol / 100);
+    const pct  = val / tgt * 100;
+    const pctB = Math.min(pct, 100);
+    const pb   = document.getElementById(pbId);
+    const mv   = document.getElementById(valId);
+    pb.style.width = pctB + '%';
+
+    let cls;
+    if      (val > hi)          { cls = 'over'; pb.className = 'pfill over'; mv.className = 'metric-value over'; }
+    else if (val >= tgt * 0.95) { cls = 'ok';   pb.className = 'pfill';      mv.className = 'metric-value ok';   }
+    else if (val >= tgt * 0.75) { cls = 'warn'; pb.className = 'pfill warn'; mv.className = 'metric-value warn'; }
+    else                        { cls = 'warn'; pb.className = 'pfill warn'; mv.className = 'metric-value';       }
+
+    if (pctEl) {
+      const pctFmt  = pct.toFixed(1) + '%';
+      const delta   = Math.abs(val - tgt);
+      const deltaFmt = 'R$ ' + delta.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      let linha1, linha2;
+      if (val > hi) {
+        linha1 = `${pctFmt} da meta — acima do limite`;
+        linha2 = `excedeu em <b>${deltaFmt}</b>`;
+      } else if (val >= tgt) {
+        linha1 = `${pctFmt} da meta atingido ✓`;
+        linha2 = `atingiu <b>${deltaFmt}</b> a mais`;
+      } else {
+        linha1 = `${pctFmt} da meta atingido`;
+        linha2 = `falta atingir mais <b>${deltaFmt}</b>`;
+      }
+      pctEl.innerHTML = `<span>${linha1}</span><br><span class="metric-delta">${linha2}</span>`;
+      pctEl.className = 'metric-pct ' + cls;
+    }
+  }
+
+  applyPb(sumC, tgtC, 'pb-curva',   'sum-curva',   'pct-curva');
+  applyPb(sumR, tgtR, 'pb-receita', 'sum-receita', 'pct-receita');
+  applyPb(sumJ, tgtJ, 'pb-juros',   'sum-juros',   'pct-juros');
+
+  const alerts = [];
+  if (tgtC && sumC > tgtC*(1+tol/100)) alerts.push('⚠ Valor Antecipação acima do limite');
+  if (tgtR && sumR > tgtR*(1+tol/100)) alerts.push('⚠ Receita acima do limite');
+  document.getElementById('st-alert').textContent = alerts.join('  ');
+}
+
+/* ── Tabela ── */
+function renderTable() {
+  const minDias = getMinDias();
+  const f  = getFiltered();
+  const tb = document.getElementById('tbl-body');
+  tb.innerHTML = '';
+  f.forEach(d => {
+    const dias  = Math.round(diasVenc(d));
+    const urgent = dias <= minDias && dias >= 0;
+    const tr = document.createElement('tr');
+    if (d.sel) tr.className = 'sel';
+    tr.innerHTML = `
+      <td><input type="checkbox" ${d.sel?'checked':''} onchange="toggle(${d.lote},this.checked)"/></td>
+      <td>${d.lote}</td>
+      <td>${d.dataCriacao}</td>
+      <td>${d.dataReferencia}</td>
+      <td style="${urgent?'font-weight:600;color:var(--red)':''}">${d.dataVencimento}</td>
+      <td>${d.adquirente}</td>
+      <td class="num">${fmtR(d.valorCedido)}</td>
+      <td class="num">${fmtR(d.valorVencimento)}</td>
+      <td class="num">${fmtR(d.valorAntecipacao)}</td>
+      <td class="num">${fmtR(d.valorPresente)}</td>
+      <td class="num">${fmtR(d.jurosLiquidacao)}</td>
+      <td class="num">${fmtM(d.valorVenc1MM)}</td>
+      <td class="num">${fmtR(d.receitaAntecipacao)}</td>
+      <td class="num">${fmtR(d.receiviPrePaid)}</td>
+      <td class="num">${fmtR(d.financingSap)}</td>
+      <td class="num">${fmtR(d.discountPrePaid)}</td>
+      <td class="num">${efic(d).toFixed(4)}%</td>
+      <td>${urgBadge(d)}</td>
+      <td>${d.sel ? 'TRUE' : 'FALSE'}</td>`;
+    tb.appendChild(tr);
+  });
+  document.getElementById('st-showing').textContent = f.length;
+  document.getElementById('st-total').textContent   = data.length;
+  // Contador de lotes urgentes (informativos, não bloqueados)
+  const urgCount = data.filter(d => { const d2=Math.round(diasVenc(d)); return d2>=0 && d2<=minDias; }).length;
+  const exclEl   = document.getElementById('cnt-excl');
+  if (exclEl) exclEl.textContent = urgCount > 0 ? `${urgCount} lote(s) urgente(s) ≤ ${minDias}d` : '';
+  updateMetrics();
+}
+
+function toggle(lote, checked) {
+  const d = data.find(x => x.lote === lote);
+  if (d) d.sel = checked;
+  renderTable();
+}
+
+function clearAll()      { data.forEach(d => d.sel = false);              renderTable(); }
+function resetOriginal() { data.forEach(d => d.sel = d.selectedOriginal); renderTable(); }
+
+/* ── Otimização ── */
+function scoreBy(d, alg) {
+  if (alg === 'urgencia')   return -new Date(d.dataVencimento).getTime();
+  if (alg === 'juros')      return d.jurosLiquidacao || 0;
+  if (alg === 'eficiencia') return efic(d);
+  const dias = diasVenc(d);
+  return (d.jurosLiquidacao||0) * (1 + 30 / Math.max(dias, 1));
+}
+
+
+/* ── Score dinâmico puro com pesos configuráveis ── */
+function scoreDynamic(d, sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC) {
+  const gJ = Math.max(0, tgtJ - sJ) / (tgtJ || 1) * wJ;
+  const gR = Math.max(0, tgtR - sR) / (tgtR || 1) * wR;
+  const gC = Math.max(0, tgtC - sC) / (tgtC || 1) * wC;
+  const capR = Math.max(maxR - sR, 1);
+  const capC = Math.max(maxC - sC, 1);
+  const cJ = (d.jurosLiquidacao    || 0) / (tgtJ || 1);
+  const cR = (d.receitaAntecipacao || 0) / (tgtR || 1);
+  const cC = (d.valorAntecipacao   || 0) / (tgtC || 1);
+  const benefit = gJ * cJ + gR * cR + gC * cC;
+  const cost    = 0.5 * ((d.receitaAntecipacao || 0) / capR)
+                + 0.5 * ((d.valorAntecipacao   || 0) / capC);
+  return benefit / Math.max(cost, 0.001);
+}
+
+/* ── Qualidade de uma solução (ponderada pelos pesos) ── */
+function solutionQuality(sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC) {
+  if (sR > maxR || sC > maxC) return -999;
+  const pJ = tgtJ ? Math.min(sJ / tgtJ, 1.0) * wJ : 0;
+  const pR = tgtR ? Math.min(sR / tgtR, 1.0) * wR : 0;
+  const pC = tgtC ? Math.min(sC / tgtC, 1.0) * wC : 0;
+  return pJ + pR + pC;
+}
+
+/* ── Algoritmo inteligente ── */
+function runSmart(tgtJ, tgtR, tgtC, tol) {
+  const maxR    = tgtR * (1 + tol / 100);
+  const maxC    = tgtC * (1 + tol / 100);
+  const minDias = getMinDias();
+  const wJ = parseFloat(document.getElementById('w-juros').value)   || 5;
+  const wR = parseFloat(document.getElementById('w-receita').value) || 5;
+  const wC = parseFloat(document.getElementById('w-curva').value)   || 5;
+
+  data.forEach(d => d.sel = false);
+
+  let sel = [], avail = [...data];
+  let sJ = 0, sR = 0, sC = 0;
+
+  // ── Fase 1: greedy dinâmico com pesos ────────────────────────────────
+  while (true) {
+    const metJ = !tgtJ || sJ >= tgtJ * 0.98;
+    const metR = !tgtR || sR >= tgtR * 0.98;
+    const metC = !tgtC || sC >= tgtC * 0.98;
+    if (metJ && metR && metC) break;
+    const cands = avail.filter(r =>
+      (!tgtC || sC + (r.valorAntecipacao   || 0) <= maxC) &&
+      (!tgtR || sR + (r.receitaAntecipacao || 0) <= maxR)
+    );
+    if (!cands.length) break;
+    let best = null, bestScore = -Infinity;
+    for (const r of cands) {
+      const s = scoreDynamic(r, sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC);
+      if (s > bestScore) { bestScore = s; best = r; }
+    }
+    best.sel = true;
+    sel.push(best);
+    avail.splice(avail.indexOf(best), 1);
+    sJ += best.jurosLiquidacao    || 0;
+    sR += best.receitaAntecipacao || 0;
+    sC += best.valorAntecipacao   || 0;
+  }
+
+  // ── Fase 2: swaps 1×1 ────────────────────────────────────────────────
+  let q0 = solutionQuality(sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC);
+  let improved = true, maxSwaps = 300;
+  while (improved && maxSwaps-- > 0) {
+    improved = false;
+    outer:
+    for (const out of sel) {
+      for (const inp of avail) {
+        const sJ2 = sJ - (out.jurosLiquidacao    || 0) + (inp.jurosLiquidacao    || 0);
+        const sR2 = sR - (out.receitaAntecipacao || 0) + (inp.receitaAntecipacao || 0);
+        const sC2 = sC - (out.valorAntecipacao   || 0) + (inp.valorAntecipacao   || 0);
+        if (sR2 > maxR || sC2 > maxC) continue;
+        const q2 = solutionQuality(sJ2, sR2, sC2, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC);
+        if (q2 > q0) {
+          out.sel = false; inp.sel = true;
+          sel.splice(sel.indexOf(out), 1); sel.push(inp);
+          avail.splice(avail.indexOf(inp), 1); avail.push(out);
+          sJ = sJ2; sR = sR2; sC = sC2; q0 = q2;
+          improved = true; break outer;
+        }
+      }
+    }
+  }
+
+  // ── Fase 3: complementar o que ainda faltar ───────────────────────────
+  for (const r of avail.slice().sort((a, b) =>
+    scoreDynamic(b, sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC) -
+    scoreDynamic(a, sJ, sR, sC, tgtJ, tgtR, tgtC, maxR, maxC, wJ, wR, wC)
+  )) {
+    if ((!tgtJ || sJ >= tgtJ * 0.98) && (!tgtR || sR >= tgtR * 0.98) && (!tgtC || sC >= tgtC * 0.98)) break;
+    if (sC + (r.valorAntecipacao   || 0) > maxC) continue;
+    if (sR + (r.receitaAntecipacao || 0) > maxR) continue;
+    r.sel = true;
+    sJ += r.jurosLiquidacao    || 0;
+    sR += r.receitaAntecipacao || 0;
+    sC += r.valorAntecipacao   || 0;
+  }
+
+  // ── Fase 4: urgentes não selecionados (pós-processamento) ─────────────
+  const selLotes = new Set(sel.map(r => r.lote));
+  data.filter(d => {
+    const dv = Math.round(diasVenc(d));
+    return dv >= 0 && dv <= minDias && !selLotes.has(d.lote);
+  }).sort((a, b) => diasVenc(a) - diasVenc(b))
+    .forEach(r => {
+      if (sC + (r.valorAntecipacao   || 0) <= maxC &&
+          sR + (r.receitaAntecipacao || 0) <= maxR) {
+        r.sel = true;
+        sJ += r.jurosLiquidacao    || 0;
+        sR += r.receitaAntecipacao || 0;
+        sC += r.valorAntecipacao   || 0;
+      }
+    });
+
+  // Limpar warn-box
+  const wb2 = document.getElementById('warn-box');
+  if (wb2) { wb2.style.display = 'none'; wb2.innerHTML = ''; }
+}
+
+function runAuto() {
+  const tgtR = parseTarget('tgt-receita');
+  const tgtJ = parseTarget('tgt-juros');
+  const tgtC = parseTarget('tgt-curva');
+  const tol  = parseFloat(document.getElementById('tol-pct').value) || 2;
+  const maxC = tgtC * (1 + tol / 100);
+  const maxR = tgtR * (1 + tol / 100);
+
+  data.forEach(d => d.sel = false);
+
+  if (algo === 'smart') {
+    runSmart(tgtJ, tgtR, tgtC, tol);
+    renderTable();
+    return;
+  }
+
+  const sorted = [...data].sort((a, b) => scoreBy(b, algo) - scoreBy(a, algo));
+  let sumC = 0, sumR = 0, sumJ = 0;
+  for (const d of sorted) {
+    if (tgtC && sumC + (d.valorAntecipacao   || 0) > maxC) continue;
+    if (tgtR && sumR + (d.receitaAntecipacao || 0) > maxR) continue;
+    d.sel = true;
+    sumC += d.valorAntecipacao   || 0;
+    sumR += d.receitaAntecipacao || 0;
+    sumJ += d.jurosLiquidacao    || 0;
+    const ok = (!tgtR || sumR >= tgtR * 0.98)
+            && (!tgtJ || sumJ >= tgtJ * 0.95)
+            && (!tgtC || sumC >= tgtC * 0.95);
+    if (ok) break;
+  }
+  renderTable();
+}
+
+/* ── Exportar XLSX com SheetJS ── */
+function exportXLSX(modo) {
+  /* modo = 'sel' → apenas selecionados | 'tela' → tudo que está visível na tabela */
+  const rows = modo === 'tela' ? getFiltered() : data.filter(d => d.sel);
+  if (!rows.length) {
+    alert(modo === 'tela' ? 'Nenhum lote visível na tela.' : 'Nenhum lote selecionado.');
+    return;
+  }
+
+  const HEADERS = [
+    'Lote', 'Data Criação', 'Data Referência', 'Data de Vencimento', 'Adquirente',
+    'Valor Cedido', 'Valor no Vencimento', 'Valor Antecipação (Curva)',
+    'valor presente estoque', 'Selected',
+    'Juros liquidação FIDC', 'Receita Antecipação FIDC',
+    'Financing (SAP)', '$ DISCOUNT PRE-PAID', 'Valor no Vencimento/1MM'
+  ];
+
+  const toSerial = s => {
+    if (!s) return null;
+    const d = new Date(s + 'T00:00:00Z');
+    return (d.getTime() / 86400000) + 25569;
+  };
+
+  const aoa = [HEADERS];
+  rows.forEach(d => {
+    aoa.push([
+      d.lote,
+      toSerial(d.dataCriacao),
+      toSerial(d.dataReferencia),
+      toSerial(d.dataVencimento),
+      d.adquirente,
+      d.valorCedido,
+      d.valorVencimento,
+      d.valorAntecipacao,
+      d.valorPresente,
+      d.sel ? 'TRUE' : 'FALSE',
+      d.jurosLiquidacao,
+      d.receitaAntecipacao,
+      d.financingSap,
+      d.discountPrePaid,
+      d.valorVenc1MM,
+    ]);
+  });
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+  ws['!cols'] = [
+    { wch: 8  }, { wch: 13 }, { wch: 14 }, { wch: 16 }, { wch: 11 },
+    { wch: 16 }, { wch: 20 }, { wch: 24 }, { wch: 22 }, { wch: 22 },
+    { wch: 10 }, { wch: 22 }, { wch: 26 }, { wch: 20 }, { wch: 20 },
+  ];
+
+  const nRows = aoa.length;
+  const nCols = HEADERS.length;
+  const FMT_DATE = 'DD/MM/YYYY';
+  const FMT_NUM2 = '#,##0.00';
+  const FMT_NUM6 = '#,##0.000000';
+  const dateCols = new Set([1, 2, 3]);
+  const num2Cols = new Set([5, 6, 7, 8, 10, 11, 12, 13]);
+  const num6Cols = new Set([14]);
+
+  for (let r = 1; r < nRows; r++) {
+    for (let c = 0; c < nCols; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      if (!ws[addr]) continue;
+      if (dateCols.has(c)) { ws[addr].t = 'n'; ws[addr].z = FMT_DATE; }
+      else if (num6Cols.has(c)) { ws[addr].t = 'n'; ws[addr].z = FMT_NUM6; }
+      else if (num2Cols.has(c)) { ws[addr].t = 'n'; ws[addr].z = FMT_NUM2; }
+    }
+  }
+
+  /* cabeçalho: negrito + fundo cinza */
+  for (let c = 0; c < nCols; c++) {
+    const addr = XLSX.utils.encode_cell({ r: 0, c });
+    if (!ws[addr]) ws[addr] = { t: 's', v: HEADERS[c] };
+    ws[addr].s = { font: { bold: true }, fill: { fgColor: { rgb: 'D9D9D9' } } };
+  }
+
+  /* destacar linhas com Selected = TRUE em verde claro (só no modo tela) */
+  if (modo === 'tela') {
+    for (let r = 1; r < nRows; r++) {
+      if (!rows[r - 1].sel) continue;
+      for (let c = 0; c < nCols; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) ws[addr] = { t: 'z' };
+        ws[addr].s = { ...(ws[addr].s || {}), fill: { fgColor: { rgb: 'C6EFCE' } } };
+      }
+    }
+  }
+
+  ws['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft' };
+
+  const abaNome = modo === 'tela' ? 'Estoque Completo' : 'Lotes Selecionados';
+  XLSX.utils.book_append_sheet(wb, ws, abaNome);
+
+  const hoje = new Date().toISOString().slice(0, 10);
+  const sufixo = modo === 'tela' ? 'tela' : 'selecionados';
+  XLSX.writeFile(wb, `lotes_${sufixo}_${hoje}.xlsx`);
+}
+
+/* ── Algoritmos ── */
+document.getElementById('algos-row').addEventListener('click', e => {
+  const btn = e.target.closest('.algo-btn');
+  if (!btn) return;
+  document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  algo = btn.dataset.algo;
+});
+</script>
+</body>
+</html>
